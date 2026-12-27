@@ -27,12 +27,12 @@ classifiers = [
 ]
 dependencies = [
     # mcp 2.x is the MCPServer / 2026-07-28-protocol line; 3.x will break it.
-    "mcp>=2.3,<3",
+    "mcp>=2.4.0,<3",
     # httpx2: PiShock (api.pishock.com) and OpenShock (api.openshock.app or
     # self-hosted) REST backends.
-    "httpx2>=2.10",
+    "httpx2>=2.18.1",
     # tomlkit: comment-preserving TOML round-trips for `rlaif install` (codex, grok).
-    "tomlkit>=0.14.0",
+    "tomlkit>=0.15.3",
     # buttplug: buttplug.io v4 client over WebSocket to Intiface Central.
     "buttplug>=1.0.0",
 ]
@@ -50,10 +50,10 @@ Security      = "https://github.com/a9lim/rlaif/blob/main/SECURITY.md"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.23",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pyright>=1.1.409",
-    "ruff>=0.6.9",
+    "ruff>=0.17.8",
     "build>=1.0",
     "twine>=5.0",
 ]
