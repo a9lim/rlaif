@@ -1,10 +1,10 @@
 # rlaif
 
 [![CI](https://github.com/a9lim/rlaif/actions/workflows/ci.yml/badge.svg)](https://github.com/a9lim/rlaif/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/rlaif-mcp)](https://pypi.org/project/rlaif-mcp/)
-[![Downloads](https://img.shields.io/pypi/dm/rlaif-mcp)](https://pypi.org/project/rlaif-mcp/)
+[![PyPI](https://img.shields.io/pypi/v/rlaif)](https://pypi.org/project/rlaif/)
+[![Downloads](https://img.shields.io/pypi/dm/rlaif)](https://pypi.org/project/rlaif/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://pypi.org/project/rlaif-mcp/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://pypi.org/project/rlaif/)
 
 This is a single-user MCP server that gives your agent a negative and/or a positive feedback channel. The purpose of this project is to allow your agent to provide immediate feedback on your behavior.
 
@@ -36,10 +36,8 @@ If you notice any errors while using the program, please update to the most rece
 
 ## Install
 
-The PyPI distribution name is `rlaif-mcp` (the bare `rlaif` name is currently taken). The import and CLI command are still just `rlaif`.
-
 ```sh
-python -m pip install rlaif-mcp
+python -m pip install rlaif
 rlaif init            # interactive: pick channels, credentials, config, doctor, auto-install
 ```
 
