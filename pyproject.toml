@@ -28,20 +28,12 @@ classifiers = [
 dependencies = [
     # mcp 2.x is the MCPServer / 2026-07-28-protocol line; 3.x will break it.
     "mcp>=2.3,<3",
-    "structlog>=24.1.0",
-    # httpx2: the PiShock (api.pishock.com) and OpenShock (api.openshock.app
-    # or a self-hosted backend) providers speak REST over it. mcp 2.x
-    # already depends on it, so both share one HTTP stack. See
-    # src/rlaif/providers/pishock.py and openshock.py.
+    # httpx2: PiShock (api.pishock.com) and OpenShock (api.openshock.app or
+    # self-hosted) REST backends.
     "httpx2>=2.10",
-    # tomlkit + ruamel.yaml: round-trip parsers used by `rlaif install` to
-    # auto-write into codex's TOML and hermes's YAML configs without
-    # clobbering user comments or formatting. See src/rlaif/installer.py.
+    # tomlkit: comment-preserving TOML round-trips for `rlaif install` (codex, grok).
     "tomlkit>=0.14.0",
-    "ruamel-yaml>=0.19.1",
-    # buttplug: speaks the buttplug.io protocol over WebSocket to an
-    # Intiface Central instance for the positive (vibration) channel.
-    # See src/rlaif/rewards/intiface.py.
+    # buttplug: buttplug.io v4 client over WebSocket to Intiface Central.
     "buttplug>=1.0.0",
 ]
 

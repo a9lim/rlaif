@@ -1,30 +1,33 @@
 # rlaif
 
-A single-user MCP server exposing two pluggable reinforcement channels for the human operator:
+A minimal single-user MCP server exposing symmetric `negative` and `positive` reinforcement channels for the human operator:
 
-- **negative** (shock): PiShock (v3 REST API) and OpenShock.
-- **positive** (vibration): Intiface Central via `buttplug.io`.
+- **negative**: PiShock (v3 REST API) and OpenShock (cloud or self-hosted).
+- **positive**: Intiface Central via `buttplug` (Protocol v4 over WebSocket).
 
-The MCP surface is up to four tools: `rlaif_info`, `rlaif_log`, `negative`, and `positive`. Each fire-tool registers only when its channel is configured. The `rlaif_` prefix is omitted on the fire-tools because they are already namespaced under the server; the read-only tools keep it to avoid generic names. There are no config-mutation or lockout tools because an agent with write access to the safety layer could neutralize it.
+The MCP surface is up to three tools: `rlaif_info`, `negative`, and `positive`. Signal tools register only when their channel is configured, with deadpan RL-framed descriptions (plus an optional `purpose` preamble from config). Hardware limits live upstream (PiShock shares, OpenShock tokens) or as optional local `max_intensity` / `max_duration_s` clamps on each channel.
 
 ## Layout and seams
 
-- `src/rlaif/safety.py` is pure Python with no MCP or provider imports. It owns caps, ceilings, the consent gate, the token bucket, the shared `FireGate`, `ChannelSpec` presets (`NEGATIVE_CHANNEL`, `POSITIVE_CHANNEL`), `reason` normalization, and the ops log. `tests/test_safety.py` is the normative spec for its behavior.
-- `src/rlaif/providers/` (negative) and `src/rlaif/rewards/` (positive) are intentionally disjoint namespaces with separate ABCs (`Provider`, `RewardProvider`) and normalized error taxonomies (`providers/base.py`, `rewards/base.py`) so the two channels cannot accidentally cross-wire and `server.py` only handles normalized errors.
-- `src/rlaif/server.py` is thin MCP SDK 2.x (`MCPServer`) wiring around `authorize → fire → commit|rollback`. Tool description frames (`RLAIF_*_DESCRIPTION_FRAME`) are snapshot-tested byte-for-byte in `tests/test_server.py`; `[<channel>.tool] purpose` is prepended when configured.
-- `src/rlaif/config.py` owns the `[negative]`/`[positive]` TOML + env schema and rejects legacy 1.x top-level sections outright (no migration shim).
-- `src/rlaif/_clients.py` is the single registry of all 16 supported MCP clients (`snippet.py`, `installer.py`, `init.py`, and `cli.py` all read from it). `vscode` and `zed` are manual-only (`path_fn is None`) because of JSONC and shared editor settings.
+- `src/rlaif/backends/` holds a single harmonized backend abstraction for both channels:
+  - `base.py` defines `Backend` (`info() -> DeviceInfo`, `fire(intensity, duration_s) -> None`, `from_config`), `DeviceInfo`, and the normalized error hierarchy (`BackendError`, `BackendAuthError`, `BackendOfflineError`, `BackendRejectedError`).
+  - `pishock.py` talks to `api.pishock.com` via `httpx2` (the legacy `do.pishock.com` API and `pishock` package are defunct). `GET /Account` resolves and caches `X-PiShock-UserId`; `GET /Share/GetShared` backs `info()`; `POST /Shockers/OperateByShare/{code}` fires with duration in ms (16–15000).
+  - `openshock.py` talks to `api.openshock.app` (or a self-hosted `base_url`) via `httpx2` with a non-empty `User-Agent` (empty `User-Agent` gets 403). `POST /2/shockers/control` takes duration in ms (300–65535).
+  - `intiface.py` bridges the async `buttplug` 1.0.0 client onto a persistent daemon asyncio loop. Buttplug actuators stay on until explicitly stopped, so `fire()` serializes bursts on a per-backend lock, sleeps `duration_s`, and calls `device.stop()`, backed by best-effort `atexit` and `SIGINT`/`SIGTERM` `stop_all_devices()` handlers (`SIGKILL` remains a residual risk).
+  - `__init__.py` maps `CHANNELS = ("negative", "positive")` to their backend classes via `CHANNEL_BACKENDS` and `build_backend`.
+- `src/rlaif/config.py` loads symmetric `[negative]` / `[positive]` TOML sections from `~/.config/rlaif/config.toml` (`$RLAIF_CONFIG` / `$XDG_CONFIG_HOME` honored) with data-driven env overrides (`_BACKEND_SCHEMAS`).
+- `src/rlaif/server.py` is thin MCP SDK 2.x (`MCPServer`) wiring using a single `ChannelRuntime` and shared `handle_signal` path for both channels. Invalid inputs and `BackendError`s surface as `ToolError`.
+- `src/rlaif/installer.py` handles atomic install/uninstall with `.rlaif.bak` backups across two config formats: plain JSON (`claude-code`, `antigravity`, `claude-desktop`, `cursor`) and comment-preserving TOML via `tomlkit` (`codex`, `grok`).
+- `src/rlaif/cli.py` exposes `serve`, `install`, and `uninstall`.
 
-## Safety semantics and non-obvious details
+## Non-obvious details
 
-- **One stimulus at a time:** Both channels' `SafetyState` instances share one `FireGate` (and its `RLock`, since MCP SDK 2.x runs sync tool handlers concurrently on worker threads). Calls arriving while the gate is reserved or settling are refused as `busy` with no token spent and no queuing. The gate reopens 1 s after a successful vibration (`stop_confirmed_on_success`, as `RewardProvider.vibrate()` returns only after its explicit stop lands), `duration_s + 1` s after a successful shock (shock backends return on accept), and `duration_s + 1` s after any rollback (a failure does not prove nothing fired).
-- **Token accounting and watchdog:** Tokens are consumed on `authorize` and refunded on `rollback`, with one exception: `RewardWatchdogError` on the positive channel does not refund (`refund=False`), because a failed explicit stop means the device may still be running and the cooldown acts as a brake. `last_refill` anchors on token-mint time rather than consume time.
-- **Ceilings and consent:** Negative channel ceilings are 50 / 5 s / 10 / 60 s, and `max_intensity > 25` or `bucket_capacity > 3` requires `i_understand_and_consent = true` at config load. Positive channel ceilings are 100 / 30 s / 30 / 10 s with no consent gate.
-- **Clocks and ops log:** Bucket and gate math run on `time.monotonic()`, while `next_refill_at`, `busy_until`, and refusal messages are converted to wall-clock at the boundary (tests and `dry-run` inject a synthetic clock). Refusals are logged in the same shape as successes. `build_file_sink` `fsync`s each append outside the safety lock so disk stalls cannot block the gate; near-simultaneous records can therefore land in `ops.jsonl` in a different order than the in-memory ring. `reason` is opaque text clipped to `REASON_MAX_LEN`, never gated on. `log.py --tail` backward-scans large files.
-- **Provider quirks:** `device.online` in `rlaif_info` reflects backend metadata or gateway enumeration rather than live radio connectivity (real offline detection happens at fire time). PiShock's `info()` can report `online: true` alongside a configuration `error` for `rlaif doctor` to surface. All providers synthesize `"Operation Succeeded."` on success so response shapes match across backends.
-- **Disconnect watchdog (positive):** `IntifaceProvider` layers an explicit stop after `duration_s`, an `atexit` `stop_all_devices`, and a chained signal handler; `SIGKILL` remains a documented residual risk.
+- `online: true` from `rlaif_info` reflects backend metadata or gateway enumeration rather than live radio/BLE connectivity; true reachability is only known on `fire()`.
+- PiShock's `info()` can report `online: true` alongside an `error` string (username mismatch, non-V3 hub, share locked/paused, shock disallowed).
+- MCP SDK 2.x (`mcp>=2.3,<3`; 3.x is a breaking line) runs sync tool handlers on worker threads concurrently.
 
-## Dependencies and checks
+## Verification
 
-- **Runtime stack:** `mcp>=2.3,<3` (SDK 2.x; 3.x is a breaking line), `httpx2` directly for PiShock v3 (`api.pishock.com` — the legacy `do.pishock.com` API and `pishock` package are defunct) and OpenShock, and `buttplug>=1.0.0` over WebSocket to the separate Intiface Central desktop app.
-- **Verification:** `python -m pytest` runs the full suite; `pyright src/rlaif/` checks strict typing on `src/rlaif/` (editor diagnostics occasionally lag behind newly added modules until pyright's cache refreshes); `ruff check .` / `ruff format --check .` cover lint and formatting; `rlaif dry-run` exercises both channels end-to-end against mock providers, including the watchdog no-refund contract and interleaved logging.
+- `python -m pytest` runs the test suite.
+- `pyright src/rlaif/` checks strict typing on `src/rlaif/`.
+- `ruff check .` and `ruff format --check .` cover lint and formatting.

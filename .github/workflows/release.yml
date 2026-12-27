@@ -62,18 +62,12 @@ jobs:
           python -m build
           python -m twine check dist/*
 
-      - name: Pre-publish safety gate
-        # rlaif fires a real shock at runtime; the build artifact going to
-        # PyPI must pass the safety dry-run end-to-end before it is
-        # released to users. CI on main has already verified this on the
-        # source tree, but installing the wheel and re-running dry-run
-        # catches packaging regressions (missing files, broken entry
-        # point) that wouldn't be caught any other way.
+      - name: Smoke-test built wheel
         if: steps.check.outputs.exists == 'false'
         run: |
           pip install dist/rlaif-*.whl
           rlaif --version
-          rlaif dry-run
+          rlaif --help
 
       - name: Create tag
         if: steps.check.outputs.exists == 'false'
