@@ -1,3 +1,3 @@
-"""rlaif — a rate-limited reinforcement MCP server."""
+"""rlaif — reinforcement learning from AI feedback (MCP server)."""
 
-__version__ = "3.0.0"
+__version__ = "4.0.0"

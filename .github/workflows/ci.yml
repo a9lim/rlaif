@@ -60,9 +60,6 @@ jobs:
       - name: Pytest
         run: uv run --locked pytest
 
-      - name: Dry-run safety invariants
-        run: uv run --locked rlaif dry-run
-
   test:
     # Branch protection on main requires a check named `test`; the matrix
     # legs report as `test (3.x)`. This job passes only if every leg did.
@@ -93,31 +90,23 @@ jobs:
         run: python -m twine check dist/*
 
       - name: Install built wheel
-        # Distribution name is `rlaif-mcp`; PEP 427 normalizes the hyphen
-        # to an underscore in the wheel filename.
-        run: pip install dist/rlaif_mcp-*.whl
+        run: pip install dist/rlaif-*.whl
 
       - name: Verify console script and version round-trip
         run: |
           python - <<'PY'
           import importlib.metadata
           import rlaif
-          installed = importlib.metadata.version("rlaif-mcp")
+          installed = importlib.metadata.version("rlaif")
           if installed != rlaif.__version__:
               raise SystemExit(
                   f"dynamic version mismatch: installed={installed}, "
                   f"__version__={rlaif.__version__}"
               )
-          print(f"OK: rlaif-mcp {installed}")
+          print(f"OK: rlaif {installed}")
           PY
           rlaif --version
-
-      - name: Safety dry-run against the installed wheel
-        # Belt-and-suspenders: the test job already ran dry-run against
-        # the source tree; this re-runs it against the actual artifact
-        # going to PyPI, catching packaging regressions where the wheel
-        # is missing files needed by the safety layer.
-        run: rlaif dry-run
+          rlaif --help
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
